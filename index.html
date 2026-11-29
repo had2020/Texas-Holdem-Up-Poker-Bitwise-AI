@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Texas-Holdem-Up-Poker-Bitwise-Mutating-Weights-AI</title>
+  <script src="model.js" defer></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --felt: #113826;
+      --felt-edge: #1c573c;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --red: #f85149;
+      --gold: #d29922;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    header h1 {
+      font-size: 16px;
+      font-family: var(--mono);
+      letter-spacing: 0.5px;
+    }
+
+    .stats-bar {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .stats-bar span strong { color: var(--text); }
+
+    .error-banner {
+      display: none;
+      background: #490202;
+      color: #ffdcd7;
+      border-bottom: 1px solid var(--red);
+      padding: 10px 20px;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 310px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .arena {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Replay Banner */
+    .replay-bar {
+      display: none;
+      background: #1f2937;
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      padding: 10px 14px;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .replay-bar.active { display: flex; }
+    .replay-tag {
+      background: var(--gold);
+      color: #000;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    .replay-controls { display: flex; align-items: center; gap: 6px; }
+    .replay-bar input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--gold); }
+
+    /* Poker Table */
+    .table {
+      background: radial-gradient(ellipse at center, #174c34 0%, var(--felt) 70%);
+      border: 6px solid var(--felt-edge);
+      border-radius: 28px;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: 380px;
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .seat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .seat-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(13, 17, 23, 0.85);
+      border: 1px solid var(--border);
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .seat-info.active-turn {
+      border-color: var(--gold);
+      box-shadow: 0 0 12px rgba(210, 153, 34, 0.35);
+    }
+
+    .dealer-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--gold);
+      color: #000;
+      font-weight: 800;
+      font-size: 11px;
+    }
+
+    .bet-pill {
+      background: rgba(210, 153, 34, 0.18);
+      border: 1px solid var(--gold);
+      color: #f2cc60;
+      padding: 2px 10px;
+      border-radius: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      min-height: 22px;
+    }
+
+    .bet-pill.empty { visibility: hidden; }
+
+    .center-board {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pot-display {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 700;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 5px 16px;
+      border-radius: 20px;
+      color: #f2cc60;
+    }
+
+    .status-banner {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text);
+      background: rgba(13, 17, 23, 0.78);
+      padding: 5px 14px;
+      border-radius: 6px;
+      min-height: 26px;
+      text-align: center;
+    }
+
+    /* Cards */
+    .cards-row {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      min-height: 82px;
+      align-items: center;
+    }
+
+    .card {
+      width: 58px;
+      height: 82px;
+      border-radius: 7px;
+      background: #ffffff;
+      color: #111;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 5px 7px;
+      font-family: var(--mono);
+      font-weight: 800;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+      user-select: none;
+    }
+
+    .card.red { color: #d32f2f; }
+    .card .rank-top { font-size: 15px; line-height: 1; }
+    .card .suit-mid { font-size: 24px; text-align: center; line-height: 1; }
+    .card .rank-bot { font-size: 11px; text-align: right; line-height: 1; opacity: 0.75; }
+
+    .card.back {
+      background: repeating-linear-gradient(
+        45deg, #1f3a5f, #1f3a5f 6px, #152842 6px, #152842 12px
+      );
+      border: 2px solid #cbd5e1;
+    }
+
+    .card.slot {
+      background: rgba(0, 0, 0, 0.22);
+      border: 1px dashed rgba(255, 255, 255, 0.2);
+      box-shadow: none;
+    }
+
+    /* Controls */
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+    button {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #21262d;
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.12s, transform 0.05s;
+    }
+
+    button:hover:not(:disabled) { background: #30363d; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .btn-fold { border-color: var(--red); color: #ff7b72; }
+    .btn-call { border-color: var(--accent); color: #79c0ff; }
+    .btn-raise { border-color: var(--green); color: #56d364; }
+    .btn-allin { border-color: var(--gold); color: #f2cc60; }
+    .btn-primary { background: #238636; border-color: #2ea043; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #2ea043; }
+    .btn-sm { padding: 4px 10px; font-size: 12px; }
+    .btn-mode.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+    .raise-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .raise-bar input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--green); }
+
+    /* Neural Heatmap Panel */
+    .neural-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .neural-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .neural-title {
+      color: var(--text);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .neural-modes { display: flex; gap: 6px; align-items: center; }
+
+    .neural-canvas-wrap {
+      overflow-x: auto;
+      background: #090c10;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      justify-content: center;
+    }
+
+    #neural-canvas {
+      image-rendering: pixelated;
+      display: block;
+    }
+
+    .neural-legend {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .neural-legend span strong { color: var(--text); }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .side-section {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
+    }
+
+    .side-section.grow { flex: 1; overflow: hidden; }
+
+    .side-title {
+      font-family: var(--mono);
+      font-size: 12px;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .log-list, .history-list {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 12px;
+      max-height: 300px;
+    }
+
+    .log-item {
+      padding: 4px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.03);
+      color: #c9d1d9;
+    }
+
+    .log-item.bot { border-left: 2px solid var(--accent); }
+    .log-item.you { border-left: 2px solid var(--green); }
+    .log-item.sys { border-left: 2px solid var(--gold); color: #f2cc60; }
+
+    .history-item {
+      padding: 7px 9px;
+      border-radius: 6px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: left;
+    }
+
+    .history-item:hover { border-color: var(--accent); }
+    .history-item.selected { border-color: var(--gold); background: #1c2128; }
+    .history-item .h-top { display: flex; justify-content: space-between; font-weight: 700; }
+    .history-item .h-win { color: var(--green); }
+    .history-item .h-loss { color: var(--red); }
+    .history-item .h-tie { color: var(--gold); }
+    .history-item .h-sub { color: var(--muted); font-size: 11px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>BITWISE POKER BOT // HEADS-UP NLHE</h1>
+  <div class="stats-bar">
+    <span>Hand: <strong id="hdr-hand">0</strong></span>
+    <span>Blinds: <strong>10/20</strong></span>
+    <span>Bot Latency: <strong id="hdr-latency">-- ms</strong></span>
+    <button id="btn-replay-last" class="btn-sm" disabled>Replay Last</button>
+    <button id="btn-reset" class="btn-sm">Reset Match</button>
+  </div>
+</header>
+
+<div id="error-banner" class="error-banner"></div>
+
+<div class="layout">
+  <main class="arena">
+    <!-- Replay Controls -->
+    <div id="replay-bar" class="replay-bar">
+      <span class="replay-tag">REPLAY</span>
+      <span id="replay-title">Hand #1</span>
+      <div class="replay-controls">
+        <button id="rep-start" class="btn-sm">|&lt;</button>
+        <button id="rep-prev" class="btn-sm">&lt;</button>
+        <button id="rep-play" class="btn-sm">Play</button>
+        <button id="rep-next" class="btn-sm">&gt;</button>
+        <button id="rep-end" class="btn-sm">&gt;|</button>
+      </div>
+      <input id="rep-slider" type="range" min="0" max="0" value="0">
+      <span id="rep-frame">0/0</span>
+      <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+        <input id="rep-reveal" type="checkbox" checked> Reveal Bot
+      </label>
+      <button id="rep-exit" class="btn-sm btn-fold">Exit Replay</button>
+    </div>
+
+    <!-- Poker Table -->
+    <section class="table">
+      <div class="seat">
+        <div id="bot-info" class="seat-info">
+          <span id="bot-dealer" class="dealer-btn" style="display:none;">D</span>
+          <span>BOT</span>
+          <span>Stack: <strong id="bot-stack">1000</strong></span>
+        </div>
+        <div id="bot-cards" class="cards-row"></div>
+        <div id="bot-bet" class="bet-pill empty">Bet: 0</div>
+      </div>
+
+      <div class="center-board">
+        <div class="pot-display">POT: <span id="pot-val">0</span></div>
+        <div id="board-cards" class="cards-row"></div>
+        <div id="status-banner" class="status-banner">Ready</div>
+      </div>
+
+      <div class="seat">
+        <div id="you-bet" class="bet-pill empty">Bet: 0</div>
+        <div id="you-cards" class="cards-row"></div>
+        <div id="you-info" class="seat-info">
+          <span id="you-dealer" class="dealer-btn" style="display:none;">D</span>
+          <span>YOU</span>
+          <span>Stack: <strong id="you-stack">1000</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Action Controls -->
+    <section class="controls">
+      <div class="btn-row">
+        <button id="btn-fold" class="btn-fold">Fold (F)</button>
+        <button id="btn-check-call" class="btn-call">Check (C)</button>
+        <button id="btn-raise" class="btn-raise">Raise (R)</button>
+        <button id="btn-allin" class="btn-allin">All-In</button>
+        <button id="btn-next-hand" class="btn-primary" style="margin-left:auto;display:none;">Deal Next Hand (Space)</button>
+      </div>
+      <div class="raise-bar" id="raise-bar">
+        <span>Raise to: <strong id="raise-val">40</strong></span>
+        <input id="raise-slider" type="range" min="40" max="1000" step="10" value="40">
+        <button id="q-min" class="btn-sm">Min</button>
+        <button id="q-half" class="btn-sm">1/2 Pot</button>
+        <button id="q-pot" class="btn-sm">Pot</button>
+      </div>
+    </section>
+
+    <!-- Live Neural Logical Heatmap -->
+    <section class="neural-panel">
+      <div class="neural-header">
+        <span class="neural-title">LIVE NEURAL LOGICAL HEATMAP (1,664 BITS)</span>
+        <div class="neural-modes">
+          <button class="btn-sm btn-mode active" data-mode="logical">Logical (0/1)</button>
+          <button class="btn-sm btn-mode" data-mode="delta">Delta (Δ)</button>
+          <button class="btn-sm btn-mode" data-mode="heat">Heat (Freq)</button>
+        </div>
+      </div>
+      <div class="neural-canvas-wrap">
+        <canvas id="neural-canvas" width="900" height="162"></canvas>
+      </div>
+      <div class="neural-legend" id="neural-stats">
+        <span>Waiting for first bot inference...</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="side-section grow">
+      <div class="side-title"><span>Action Log</span></div>
+      <div id="action-log" class="log-list"></div>
+    </div>
+    <div class="side-section grow">
+      <div class="side-title">
+        <span>Hand History (Click to Replay)</span>
+        <span id="hist-count">0</span>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+window.addEventListener("DOMContentLoaded", () => {
+  const errBanner = document.getElementById("error-banner");
+  if (typeof decide !== "function") {
+    errBanner.style.display = "block";
+    errBanner.textContent = "Error: global function decide(state) not found in model.js.";
+    return;
+  }
+
+  // --- Constants & Card Utilities ---
+  const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];
+  const SUITS = ["c", "d", "h", "s"];
+  const SUIT_SYM = { c: "♣", d: "♦", h: "♥", s: "♠" };
+  const RANK_VAL = Object.fromEntries(RANKS.map((r, i) => [r, i + 2]));
+  const START_STACK = 1000;
+  const SB = 10;
+  const BB = 20;
+
+  function makeDeck() {
+    const d = [];
+    for (const r of RANKS) for (const s of SUITS) d.push({ rank: r, suit: s });
+    for (let i = d.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [d[i], d[j]] = [d[j], d[i]];
+    }
+    return d;
+  }
+
+  function cardStr(c) { return `${c.rank}${SUIT_SYM[c.suit]}`; }
+
+  // --- Exact 7-Card Hand Evaluator ---
+  const CAT_NAMES = [
+    "High Card", "One Pair", "Two Pair", "Three of a Kind",
+    "Straight", "Flush", "Full House", "Four of a Kind", "Straight Flush"
+  ];
+
+  function eval5(cards) {
+    const vals = cards.map(c => RANK_VAL[c.rank]).sort((a, b) => b - a);
+    const flush = cards.every(c => c.suit === cards[0].suit);
+    const counts = new Map();
+    for (const v of vals) counts.set(v, (counts.get(v) || 0) + 1);
+    const groups = [...counts.entries()].sort((a, b) => (b[1] - a[1]) || (b[0] - a[0]));
+
+    let straightHigh = 0;
+    if (groups.length === 5) {
+      if (vals[0] - vals[4] === 4) straightHigh = vals[0];
+      else if (vals[0] === 14 && vals[1] === 5 && vals[4] === 2) straightHigh = 5;
+    }
+
+    let cat = 0, kickers = vals;
+    if (flush && straightHigh) { cat = 8; kickers = [straightHigh, 0, 0, 0, 0]; }
+    else if (groups[0][1] === 4) { cat = 7; kickers = [groups[0][0], groups[1][0], 0, 0, 0]; }
+    else if (groups[0][1] === 3 && groups[1][1] === 2) { cat = 6; kickers = [groups[0][0], groups[1][0], 0, 0, 0]; }
+    else if (flush) { cat = 5; }
+    else if (straightHigh) { cat = 4; kickers = [straightHigh, 0, 0, 0, 0]; }
+    else if (groups[0][1] === 3) { cat = 3; kickers = [groups[0][0], groups[1][0], groups[2][0], 0, 0]; }
+    else if (groups[0][1] === 2 && groups[1][1] === 2) { cat = 2; kickers = [groups[0][0], groups[1][0], groups[2][0], 0, 0]; }
+    else if (groups[0][1] === 2) { cat = 1; kickers = [groups[0][0], groups[1][0], groups[2][0], groups[3][0], 0]; }
+
+    const score = (cat * 1048576) +
+      (kickers[0] << 16) + (kickers[1] << 12) + (kickers[2] << 8) + (kickers[3] << 4) + kickers[4];
+    const label = (cat === 8 && straightHigh === 14) ? "Royal Flush" : CAT_NAMES[cat];
+    return { score, label };
+  }
+
+  function evalBest7(cards) {
+    let best = { score: -1, label: "" };
+    const n = cards.length;
+    for (let a = 0; a < n - 4; a++)
+      for (let b = a + 1; b < n - 3; b++)
+        for (let c = b + 1; c < n - 2; c++)
+          for (let d = c + 1; d < n - 1; d++)
+            for (let e = d + 1; e < n; e++) {
+              const res = eval5([cards[a], cards[b], cards[c], cards[d], cards[e]]);
+              if (res.score > best.score) best = res;
+            }
+    return best;
+  }
+
+  // --- Neural Heatmap Renderer ---
+  const LAYERS_META = [
+    { key: "in32",  label: "IN (320b)",    bits: 320, cols: 20, rows: 16 },
+    { key: "h0_32", label: "L0 (512n)",    bits: 512, cols: 32, rows: 16 },
+    { key: "h1_32", label: "L1⊕L0 (512n)", bits: 512, cols: 32, rows: 16 },
+    { key: "h2_32", label: "L2 (256n)",    bits: 256, cols: 16, rows: 16 },
+    { key: "out32", label: "OUT (64n)",    bits: 64,  cols: 4,  rows: 16 },
+  ];
+
+  const neuralCanvas = document.getElementById("neural-canvas");
+  const nctx = neuralCanvas.getContext("2d");
+  const neuralStatsEl = document.getElementById("neural-stats");
+
+  let heatmapMode = "logical"; // "logical" | "delta" | "heat"
+  let totalInferences = 0;
+  let prevActivations = null;
+  let currentActivations = null;
+  const fireCounts = {
+    in32:  new Uint32Array(320),
+    h0_32: new Uint32Array(512),
+    h1_32: new Uint32Array(512),
+    h2_32: new Uint32Array(256),
+    out32: new Uint32Array(64),
+  };
+
+  function getBit(arr32, bitIdx) {
+    return (arr32[bitIdx >>> 5] >>> (bitIdx & 31)) & 1;
+  }
+
+  function heatColor(t) {
+    // 0.0 -> #11161d, 0.25 -> #1d4ed8, 0.5 -> #a855f7, 0.75 -> #f97316, 1.0 -> #fef08a
+    const stops = [
+      [17, 22, 29],
+      [29, 78, 216],
+      [168, 85, 247],
+      [249, 115, 22],
+      [254, 240, 138],
+    ];
+    const scaled = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+    const i = Math.min(stops.length - 2, Math.floor(scaled));
+    const f = scaled - i;
+    const r = Math.round(stops[i][0] + (stops[i + 1][0] - stops[i][0]) * f);
+    const g = Math.round(stops[i][1] + (stops[i + 1][1] - stops[i][1]) * f);
+    const b = Math.round(stops[i][2] + (stops[i + 1][2] - stops[i][2]) * f);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function updateNeuralAccumulator(act) {
+    if (!act) return;
+    totalInferences++;
+    for (const meta of LAYERS_META) {
+      const arr = act[meta.key];
+      const counts = fireCounts[meta.key];
+      for (let i = 0; i < meta.bits; i++) {
+        counts[i] += getBit(arr, i);
+      }
+    }
+  }
+
+  function drawNeuralHeatmap(act, prevAct) {
+    const cell = 7;
+    const gap = 1;
+    const step = cell + gap;
+    const layerGap = 16;
+    const topPad = 24;
+
+    nctx.clearRect(0, 0, neuralCanvas.width, neuralCanvas.height);
+    nctx.font = "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    nctx.textBaseline = "top";
+
+    if (!act) {
+      nctx.fillStyle = "#8b949e";
+      nctx.fillText("No neural activations captured yet (make sure window.LAST_ACTIVATIONS is set in model.js).", 12, 70);
+      return;
+    }
+
+    let xOff = 8;
+    const statParts = [];
+
+    for (const meta of LAYERS_META) {
+      const arr = act[meta.key];
+      const pArr = prevAct ? prevAct[meta.key] : null;
+      const counts = fireCounts[meta.key];
+      let ones = 0;
+
+      // Layer header
+      nctx.fillStyle = "#c9d1d9";
+      nctx.fillText(meta.label, xOff, 4);
+
+      for (let i = 0; i < meta.bits; i++) {
+        const bit = getBit(arr, i);
+        ones += bit;
+
+        const col = i % meta.cols;
+        const row = Math.floor(i / meta.cols);
+        const x = xOff + col * step;
+        const y = topPad + row * step;
+
+        if (heatmapMode === "logical") {
+          if (meta.key === "out32" && i < 3) {
+            nctx.fillStyle = bit ? "#38bdf8" : "#162636"; // Action bits
+          } else if (meta.key === "out32" && i < 12) {
+            nctx.fillStyle = bit ? "#f2cc60" : "#2b2412"; // Bet bits
+          } else {
+            nctx.fillStyle = bit ? "#3fb950" : "#161b22";
+          }
+        } else if (heatmapMode === "delta") {
+          const pBit = pArr ? getBit(pArr, i) : bit;
+          if (bit !== pBit) {
+            nctx.fillStyle = bit ? "#38bdf8" : "#f85149"; // 0->1 cyan, 1->0 red
+          } else {
+            nctx.fillStyle = bit ? "#23422b" : "#141920";
+          }
+        } else {
+          const freq = totalInferences > 0 ? counts[i] / totalInferences : bit;
+          nctx.fillStyle = heatColor(freq);
+        }
+
+        nctx.fillRect(x, y, cell, cell);
+      }
+
+      const pct = ((ones / meta.bits) * 100).toFixed(1);
+      statParts.push(`<span>${meta.label.split(" ")[0]}: <strong>${ones}/${meta.bits}</strong> (${pct}%)</span>`);
+      xOff += meta.cols * step + layerGap;
+    }
+
+    const outVal = act.out32[0];
+    const actBits = (outVal & 0b111).toString(2).padStart(3, "0");
+    const betBits = ((outVal >>> 3) & 0x1FF).toString(2).padStart(9, "0");
+    statParts.push(`<span>OUT Act: <strong>0b${actBits}</strong> Bet: <strong>0b${betBits}</strong></span>`);
+    neuralStatsEl.innerHTML = statParts.join("");
+  }
+
+  document.querySelectorAll(".btn-mode").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".btn-mode").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      heatmapMode = btn.dataset.mode;
+      render();
+    });
+  });
+
+  // --- Match & Hand State ---
+  let match = {
+    handNum: 0,
+    youStack: START_STACK,
+    botStack: START_STACK,
+    dealer: "you",
+    history: [],
+  };
+
+  let g = null;
+  let replay = { active: false, handIndex: -1, frameIndex: 0, timer: null };
+
+  // --- DOM Elements ---
+  const el = {
+    hdrHand: document.getElementById("hdr-hand"),
+    hdrLatency: document.getElementById("hdr-latency"),
+    btnReplayLast: document.getElementById("btn-replay-last"),
+    btnReset: document.getElementById("btn-reset"),
+    replayBar: document.getElementById("replay-bar"),
+    replayTitle: document.getElementById("replay-title"),
+    repStart: document.getElementById("rep-start"),
+    repPrev: document.getElementById("rep-prev"),
+    repPlay: document.getElementById("rep-play"),
+    repNext: document.getElementById("rep-next"),
+    repEnd: document.getElementById("rep-end"),
+    repSlider: document.getElementById("rep-slider"),
+    repFrame: document.getElementById("rep-frame"),
+    repReveal: document.getElementById("rep-reveal"),
+    repExit: document.getElementById("rep-exit"),
+    botInfo: document.getElementById("bot-info"),
+    botDealer: document.getElementById("bot-dealer"),
+    botStack: document.getElementById("bot-stack"),
+    botCards: document.getElementById("bot-cards"),
+    botBet: document.getElementById("bot-bet"),
+    youInfo: document.getElementById("you-info"),
+    youDealer: document.getElementById("you-dealer"),
+    youStack: document.getElementById("you-stack"),
+    youCards: document.getElementById("you-cards"),
+    youBet: document.getElementById("you-bet"),
+    potVal: document.getElementById("pot-val"),
+    boardCards: document.getElementById("board-cards"),
+    statusBanner: document.getElementById("status-banner"),
+    btnFold: document.getElementById("btn-fold"),
+    btnCheckCall: document.getElementById("btn-check-call"),
+    btnRaise: document.getElementById("btn-raise"),
+    btnAllIn: document.getElementById("btn-allin"),
+    btnNextHand: document.getElementById("btn-next-hand"),
+    raiseSlider: document.getElementById("raise-slider"),
+    raiseVal: document.getElementById("raise-val"),
+    qMin: document.getElementById("q-min"),
+    qHalf: document.getElementById("q-half"),
+    qPot: document.getElementById("q-pot"),
+    actionLog: document.getElementById("action-log"),
+    historyList: document.getElementById("history-list"),
+    histCount: document.getElementById("hist-count"),
+  };
+
+  function recordFrame(note, who = "sys", latencyMs = null) {
+    g.frames.push({
+      phase: g.phase,
+      board: g.board.map(c => ({ ...c })),
+      youHole: g.youHole.map(c => ({ ...c })),
+      botHole: g.botHole.map(c => ({ ...c })),
+      youStack: g.youStack,
+      botStack: g.botStack,
+      pot: g.pot,
+      youBet: g.youBet,
+      botBet: g.botBet,
+      dealer: g.dealer,
+      turn: g.turn,
+      showBot: g.showBot,
+      status: note,
+      who,
+      latencyMs,
+      activations: currentActivations,
+      prevActivations: prevActivations,
+    });
+    g.log.push({ text: note, who });
+  }
+
+  function startHand() {
+    exitReplay(false);
+
+    if (match.youStack <= 0 || match.botStack <= 0) {
+      match.youStack = START_STACK;
+      match.botStack = START_STACK;
+      match.handNum = 0;
+    }
+
+    match.handNum++;
+    if (match.handNum > 1) match.dealer = match.dealer === "you" ? "bot" : "you";
+
+    const deck = makeDeck();
+    g = {
+      handNum: match.handNum,
+      deck,
+      phase: "preflop",
+      board: [],
+      youHole: [deck.pop(), deck.pop()],
+      botHole: [deck.pop(), deck.pop()],
+      youStartStack: match.youStack,
+      youStack: match.youStack,
+      botStack: match.botStack,
+      pot: 0,
+      youBet: 0,
+      botBet: 0,
+      lastRaiseSize: BB,
+      actedThisStreet: { you: false, bot: false },
+      dealer: match.dealer,
+      turn: match.dealer,
+      handOver: false,
+      showBot: false,
+      frames: [],
+      log: [],
+    };
+
+    const sbPlayer = g.dealer;
+    const bbPlayer = g.dealer === "you" ? "bot" : "you";
+    postChips(sbPlayer, Math.min(SB, getStack(sbPlayer)));
+    postChips(bbPlayer, Math.min(BB, getStack(bbPlayer)));
+
+    recordFrame(
+      `Hand #${g.handNum} dealt — ${sbPlayer === "you" ? "You" : "Bot"} posts SB, ${bbPlayer === "you" ? "You" : "Bot"} posts BB.`,
+      "sys"
+    );
+
+    render();
+    if (g.youStack === 0 || g.botStack === 0) finishRunout();
+    else if (g.turn === "bot") scheduleBotTurn();
+  }
+
+  function getStack(who) { return who === "you" ? g.youStack : g.botStack; }
+  function getBet(who) { return who === "you" ? g.youBet : g.botBet; }
+
+  function postChips(who, amount) {
+    const actual = Math.max(0, Math.min(amount, getStack(who)));
+    if (who === "you") { g.youStack -= actual; g.youBet += actual; }
+    else { g.botStack -= actual; g.botBet += actual; }
+    g.pot += actual;
+    return actual;
+  }
+
+  function getLegalInfo(who) {
+    const opp = who === "you" ? "bot" : "you";
+    const myStack = getStack(who);
+    const myBet = getBet(who);
+    const oppBet = getBet(opp);
+    const toCall = Math.max(0, oppBet - myBet);
+    const maxTotal = myBet + myStack;
+    const minRaiseTo = Math.min(maxTotal, Math.max(oppBet + g.lastRaiseSize, oppBet + BB));
+
+    const valid = [];
+    if (toCall === 0) {
+      valid.push("check");
+      if (myStack > 0) {
+        if (maxTotal >= minRaiseTo && myStack > BB) valid.push("raise");
+        valid.push("all_in");
+      }
+    } else {
+      valid.push("fold");
+      if (myStack > toCall) {
+        valid.push("call");
+        if (maxTotal > oppBet) valid.push("raise");
+        valid.push("all_in");
+      } else {
+        valid.push("all_in");
+      }
+    }
+    return { toCall, minRaiseTo, maxTotal, valid };
+  }
+
+  function applyAction(who, actionObj, latencyMs = null) {
+    if (g.handOver || g.turn !== who) return;
+    const opp = who === "you" ? "bot" : "you";
+    const label = who === "you" ? "You" : "Bot";
+    const legal = getLegalInfo(who);
+
+    if (actionObj.action === "fold") {
+      recordFrame(`${label} folds.`, who, latencyMs);
+      awardPot(opp, `${opp === "you" ? "You win" : "Bot wins"} ${g.pot} (opponent folded).`);
+      return;
+    }
+
+    if (actionObj.action === "check") {
+      g.actedThisStreet[who] = true;
+      recordFrame(`${label} checks.`, who, latencyMs);
+    } else if (actionObj.action === "call") {
+      const paid = postChips(who, legal.toCall);
+      g.actedThisStreet[who] = true;
+      recordFrame(`${label} calls ${paid}.`, who, latencyMs);
+    } else if (actionObj.action === "all_in") {
+      const prevOppBet = getBet(opp);
+      const paid = postChips(who, getStack(who));
+      const newBet = getBet(who);
+      if (newBet > prevOppBet) {
+        g.lastRaiseSize = Math.max(g.lastRaiseSize, newBet - prevOppBet);
+        g.actedThisStreet[opp] = false;
+      }
+      g.actedThisStreet[who] = true;
+      recordFrame(`${label} goes ALL-IN (${paid}, total ${newBet}).`, who, latencyMs);
+    } else if (actionObj.action === "raise") {
+      const prevOppBet = getBet(opp);
+      const target = Math.max(legal.minRaiseTo, Math.min(legal.maxTotal, Math.round(actionObj.amount || legal.minRaiseTo)));
+      postChips(who, target - getBet(who));
+      const newBet = getBet(who);
+      if (newBet > prevOppBet) g.lastRaiseSize = Math.max(g.lastRaiseSize, newBet - prevOppBet);
+      g.actedThisStreet[who] = true;
+      g.actedThisStreet[opp] = false;
+      recordFrame(`${label} ${prevOppBet === 0 ? "bets" : "raises to"} ${newBet}.`, who, latencyMs);
+    }
+
+    if ((g.youStack === 0 || g.botStack === 0) && g.actedThisStreet.you && g.actedThisStreet.bot) {
+      if (g.youBet > g.botBet) {
+        const diff = g.youBet - g.botBet;
+        g.youBet -= diff; g.youStack += diff; g.pot -= diff;
+      } else if (g.botBet > g.youBet) {
+        const diff = g.botBet - g.youBet;
+        g.botBet -= diff; g.botStack += diff; g.pot -= diff;
+      }
+    }
+
+    const betsEqual = g.youBet === g.botBet;
+    const bothActed = g.actedThisStreet.you && g.actedThisStreet.bot;
+    const anyAllIn = g.youStack === 0 || g.botStack === 0;
+
+    if (bothActed && (betsEqual || anyAllIn)) {
+      if (anyAllIn) { finishRunout(); return; }
+      advanceStreet();
+    } else {
+      g.turn = opp;
+      render();
+      if (g.turn === "bot") scheduleBotTurn();
+    }
+  }
+
+  function advanceStreet() {
+    g.youBet = 0; g.botBet = 0; g.lastRaiseSize = BB;
+    g.actedThisStreet = { you: false, bot: false };
+
+    if (g.phase === "preflop") {
+      g.phase = "flop";
+      g.board.push(g.deck.pop(), g.deck.pop(), g.deck.pop());
+      recordFrame(`Flop: ${g.board.map(cardStr).join(" ")}`, "sys");
+    } else if (g.phase === "flop") {
+      g.phase = "turn";
+      g.board.push(g.deck.pop());
+      recordFrame(`Turn: ${cardStr(g.board[3])}`, "sys");
+    } else if (g.phase === "turn") {
+      g.phase = "river";
+      g.board.push(g.deck.pop());
+      recordFrame(`River: ${cardStr(g.board[4])}`, "sys");
+    } else {
+      doShowdown();
+      return;
+    }
+
+    g.turn = g.dealer === "you" ? "bot" : "you";
+    render();
+    if (g.turn === "bot") scheduleBotTurn();
+  }
+
+  function finishRunout() {
+    g.youBet = 0; g.botBet = 0; g.showBot = true;
+    while (g.board.length < 5) {
+      if (g.board.length === 0) {
+        g.phase = "flop";
+        g.board.push(g.deck.pop(), g.deck.pop(), g.deck.pop());
+        recordFrame(`All-in Runout Flop: ${g.board.map(cardStr).join(" ")}`, "sys");
+      } else if (g.board.length === 3) {
+        g.phase = "turn";
+        g.board.push(g.deck.pop());
+        recordFrame(`All-in Runout Turn: ${cardStr(g.board[3])}`, "sys");
+      } else {
+        g.phase = "river";
+        g.board.push(g.deck.pop());
+        recordFrame(`All-in Runout River: ${cardStr(g.board[4])}`, "sys");
+      }
+    }
+    doShowdown();
+  }
+
+  function doShowdown() {
+    g.phase = "showdown";
+    g.showBot = true;
+    const youEval = evalBest7([...g.youHole, ...g.board]);
+    const botEval = evalBest7([...g.botHole, ...g.board]);
+
+    if (youEval.score > botEval.score) {
+      awardPot("you", `Showdown: You win ${g.pot} with ${youEval.label} (Bot: ${botEval.label}).`, youEval.label);
+    } else if (botEval.score > youEval.score) {
+      awardPot("bot", `Showdown: Bot wins ${g.pot} with ${botEval.label} (You: ${youEval.label}).`, botEval.label);
+    } else {
+      awardPot("tie", `Showdown: Split pot (${g.pot}) — both have ${youEval.label}.`, youEval.label);
+    }
+  }
+
+  function awardPot(winner, message, handLabel = "Fold") {
+    g.handOver = true; g.turn = null;
+    if (winner === "you") g.youStack += g.pot;
+    else if (winner === "bot") g.botStack += g.pot;
+    else {
+      const half = Math.floor(g.pot / 2);
+      const odd = g.pot - half * 2;
+      g.youStack += half + (g.dealer === "bot" ? odd : 0);
+      g.botStack += half + (g.dealer === "you" ? odd : 0);
+    }
+    g.pot = 0; g.youBet = 0; g.botBet = 0;
+    match.youStack = g.youStack;
+    match.botStack = g.botStack;
+
+    recordFrame(message, "sys");
+
+    match.history.unshift({
+      handNum: g.handNum,
+      delta: g.youStack - g.youStartStack,
+      winner,
+      handLabel,
+      frames: g.frames,
+    });
+
+    el.btnReplayLast.disabled = false;
+    renderHistory();
+    render();
+  }
+
+  function scheduleBotTurn() {
+    setTimeout(() => {
+      if (!g || g.handOver || g.turn !== "bot") return;
+      const legal = getLegalInfo("bot");
+      const botState = {
+        phase: g.phase,
+        hole_cards: g.botHole,
+        board: g.board,
+        your_stack: g.botStack,
+        opponent_stacks: [g.youStack],
+        pot: g.pot,
+        to_call: legal.toCall,
+        min_raise: legal.minRaiseTo,
+        max_raise: legal.maxTotal,
+        valid_actions: legal.valid,
+      };
+
+      const t0 = performance.now();
+      const decision = decide(botState);
+      const dt = (performance.now() - t0).toFixed(2);
+      el.hdrLatency.textContent = `${dt} ms`;
+
+      if (window.LAST_ACTIVATIONS) {
+        prevActivations = currentActivations;
+        currentActivations = window.LAST_ACTIVATIONS;
+        updateNeuralAccumulator(currentActivations);
+      }
+
+      applyAction("bot", decision, dt);
+    }, 320);
+  }
+
+  // --- Rendering ---
+  function createCardEl(card, hidden = false) {
+    const div = document.createElement("div");
+    if (!card) { div.className = "card slot"; return div; }
+    if (hidden) { div.className = "card back"; return div; }
+    const isRed = card.suit === "h" || card.suit === "d";
+    div.className = `card${isRed ? " red" : ""}`;
+    div.innerHTML = `
+      <div class="rank-top">${card.rank}</div>
+      <div class="suit-mid">${SUIT_SYM[card.suit]}</div>
+      <div class="rank-bot">${card.rank}${SUIT_SYM[card.suit]}</div>
+    `;
+    return div;
+  }
+
+  function renderTableState(s, revealBotOverride = null) {
+    el.botStack.textContent = s.botStack;
+    el.youStack.textContent = s.youStack;
+    el.potVal.textContent = s.pot;
+    el.statusBanner.textContent = s.status;
+
+    el.botDealer.style.display = s.dealer === "bot" ? "inline-flex" : "none";
+    el.youDealer.style.display = s.dealer === "you" ? "inline-flex" : "none";
+    el.botInfo.classList.toggle("active-turn", s.turn === "bot");
+    el.youInfo.classList.toggle("active-turn", s.turn === "you");
+
+    el.botBet.textContent = `Bet: ${s.botBet}`;
+    el.botBet.classList.toggle("empty", s.botBet === 0);
+    el.youBet.textContent = `Bet: ${s.youBet}`;
+    el.youBet.classList.toggle("empty", s.youBet === 0);
+
+    const showBot = revealBotOverride !== null ? revealBotOverride : s.showBot;
+    el.botCards.innerHTML = "";
+    for (const c of s.botHole) el.botCards.appendChild(createCardEl(c, !showBot));
+    el.youCards.innerHTML = "";
+    for (const c of s.youHole) el.youCards.appendChild(createCardEl(c, false));
+    el.boardCards.innerHTML = "";
+    for (let i = 0; i < 5; i++) el.boardCards.appendChild(createCardEl(s.board[i] || null, false));
+
+    drawNeuralHeatmap(s.activations, s.prevActivations);
+  }
+
+  function render() {
+    el.hdrHand.textContent = match.handNum;
+
+    if (replay.active) {
+      const h = match.history[replay.handIndex];
+      const frame = h.frames[replay.frameIndex];
+      renderTableState(frame, el.repReveal.checked);
+      el.repFrame.textContent = `${replay.frameIndex + 1}/${h.frames.length}`;
+      el.repSlider.max = h.frames.length - 1;
+      el.repSlider.value = replay.frameIndex;
+      if (frame.latencyMs) el.hdrLatency.textContent = `${frame.latencyMs} ms`;
+      setControlsDisabled(true);
+      el.btnNextHand.style.display = "none";
+      return;
+    }
+
+    if (!g) return;
+    renderTableState(g.frames[g.frames.length - 1]);
+
+    el.actionLog.innerHTML = "";
+    for (const item of g.log) {
+      const div = document.createElement("div");
+      div.className = `log-item ${item.who}`;
+      div.textContent = item.text;
+      el.actionLog.appendChild(div);
+    }
+    el.actionLog.scrollTop = el.actionLog.scrollHeight;
+
+    if (g.handOver) {
+      setControlsDisabled(true);
+      el.btnNextHand.style.display = "inline-block";
+      if (match.youStack <= 0) el.btnNextHand.textContent = "Bot Won Match — Restart (Space)";
+      else if (match.botStack <= 0) el.btnNextHand.textContent = "You Won Match — Restart (Space)";
+      else el.btnNextHand.textContent = "Deal Next Hand (Space)";
+      return;
+    }
+
+    el.btnNextHand.style.display = "none";
+    if (g.turn !== "you") { setControlsDisabled(true); return; }
+
+    const legal = getLegalInfo("you");
+    el.btnFold.disabled = !legal.valid.includes("fold");
+    el.btnCheckCall.disabled = !(legal.valid.includes("check") || legal.valid.includes("call"));
+    el.btnCheckCall.textContent = legal.toCall > 0 ? `Call ${legal.toCall} (C)` : "Check (C)";
+    el.btnAllIn.disabled = !legal.valid.includes("all_in");
+    el.btnAllIn.textContent = `All-In (${g.youStack})`;
+
+    const canRaise = legal.valid.includes("raise");
+    el.btnRaise.disabled = !canRaise;
+    el.raiseSlider.disabled = !canRaise;
+    el.qMin.disabled = !canRaise;
+    el.qHalf.disabled = !canRaise;
+    el.qPot.disabled = !canRaise;
+
+    if (canRaise) {
+      el.raiseSlider.min = legal.minRaiseTo;
+      el.raiseSlider.max = legal.maxTotal;
+      const cur = Math.max(legal.minRaiseTo, Math.min(legal.maxTotal, Number(el.raiseSlider.value) || legal.minRaiseTo));
+      el.raiseSlider.value = cur;
+      el.raiseVal.textContent = cur;
+      el.btnRaise.textContent = g.botBet === 0 ? `Bet ${cur} (R)` : `Raise to ${cur} (R)`;
+    }
+  }
+
+  function setControlsDisabled(disabled) {
+    el.btnFold.disabled = disabled;
+    el.btnCheckCall.disabled = disabled;
+    el.btnRaise.disabled = disabled;
+    el.btnAllIn.disabled = disabled;
+    el.raiseSlider.disabled = disabled;
+    el.qMin.disabled = disabled;
+    el.qHalf.disabled = disabled;
+    el.qPot.disabled = disabled;
+  }
+
+  function renderHistory() {
+    el.histCount.textContent = match.history.length;
+    el.historyList.innerHTML = "";
+    match.history.forEach((h, idx) => {
+      const btn = document.createElement("button");
+      btn.className = `history-item${replay.active && replay.handIndex === idx ? " selected" : ""}`;
+      const cls = h.delta > 0 ? "h-win" : h.delta < 0 ? "h-loss" : "h-tie";
+      const sign = h.delta > 0 ? `+${h.delta}` : `${h.delta}`;
+      btn.innerHTML = `
+        <div class="h-top"><span>Hand #${h.handNum}</span><span class="${cls}">${sign}</span></div>
+        <div class="h-sub">${h.handLabel} • ${h.frames.length} steps</div>
+      `;
+      btn.addEventListener("click", () => enterReplay(idx));
+      el.historyList.appendChild(btn);
+    });
+  }
+
+  // --- Replay Engine ---
+  function enterReplay(historyIndex) {
+    stopReplayTimer();
+    replay.active = true;
+    replay.handIndex = historyIndex;
+    replay.frameIndex = 0;
+    el.replayTitle.textContent = `Hand #${match.history[historyIndex].handNum}`;
+    el.replayBar.classList.add("active");
+    renderHistory();
+    render();
+  }
+
+  function exitReplay(rerender = true) {
+    stopReplayTimer();
+    replay.active = false;
+    replay.handIndex = -1;
+    el.replayBar.classList.remove("active");
+    if (rerender) { renderHistory(); render(); }
+  }
+
+  function stopReplayTimer() {
+    if (replay.timer) { clearInterval(replay.timer); replay.timer = null; el.repPlay.textContent = "Play"; }
+  }
+
+  function stepReplay(delta) {
+    if (!replay.active) return;
+    const maxIdx = match.history[replay.handIndex].frames.length - 1;
+    replay.frameIndex = Math.max(0, Math.min(maxIdx, replay.frameIndex + delta));
+    if (replay.frameIndex === maxIdx) stopReplayTimer();
+    render();
+  }
+
+  // --- Event Listeners ---
+  el.btnFold.addEventListener("click", () => applyAction("you", { action: "fold" }));
+  el.btnCheckCall.addEventListener("click", () => {
+    const legal = getLegalInfo("you");
+    applyAction("you", { action: legal.toCall > 0 ? "call" : "check" });
+  });
+  el.btnRaise.addEventListener("click", () => applyAction("you", { action: "raise", amount: Number(el.raiseSlider.value) }));
+  el.btnAllIn.addEventListener("click", () => applyAction("you", { action: "all_in" }));
+  el.btnNextHand.addEventListener("click", startHand);
+
+  el.raiseSlider.addEventListener("input", () => {
+    const v = Number(el.raiseSlider.value);
+    el.raiseVal.textContent = v;
+    el.btnRaise.textContent = g && g.botBet === 0 ? `Bet ${v} (R)` : `Raise to ${v} (R)`;
+  });
+
+  function setRaiseQuick(val) {
+    const min = Number(el.raiseSlider.min), max = Number(el.raiseSlider.max);
+    el.raiseSlider.value = Math.max(min, Math.min(max, Math.round(val / 10) * 10));
+    el.raiseSlider.dispatchEvent(new Event("input"));
+  }
+
+  el.qMin.addEventListener("click", () => setRaiseQuick(Number(el.raiseSlider.min)));
+  el.qHalf.addEventListener("click", () => setRaiseQuick(g.youBet + Math.floor(g.pot / 2)));
+  el.qPot.addEventListener("click", () => setRaiseQuick(g.youBet + g.pot));
+
+  el.btnReplayLast.addEventListener("click", () => { if (match.history.length > 0) enterReplay(0); });
+  el.btnReset.addEventListener("click", () => {
+    exitReplay(false);
+    match = { handNum: 0, youStack: START_STACK, botStack: START_STACK, dealer: "you", history: [] };
+    totalInferences = 0;
+    prevActivations = null;
+    currentActivations = null;
+    for (const meta of LAYERS_META) fireCounts[meta.key].fill(0);
+    el.btnReplayLast.disabled = true;
+    renderHistory();
+    startHand();
+  });
+
+  el.repStart.addEventListener("click", () => { stopReplayTimer(); replay.frameIndex = 0; render(); });
+  el.repPrev.addEventListener("click", () => { stopReplayTimer(); stepReplay(-1); });
+  el.repNext.addEventListener("click", () => { stopReplayTimer(); stepReplay(1); });
+  el.repEnd.addEventListener("click", () => {
+    stopReplayTimer();
+    replay.frameIndex = match.history[replay.handIndex].frames.length - 1;
+    render();
+  });
+  el.repSlider.addEventListener("input", () => { stopReplayTimer(); replay.frameIndex = Number(el.repSlider.value); render(); });
+  el.repReveal.addEventListener("change", render);
+  el.repExit.addEventListener("click", () => exitReplay(true));
+  el.repPlay.addEventListener("click", () => {
+    if (replay.timer) stopReplayTimer();
+    else {
+      const maxIdx = match.history[replay.handIndex].frames.length - 1;
+      if (replay.frameIndex >= maxIdx) replay.frameIndex = 0;
+      el.repPlay.textContent = "Pause";
+      replay.timer = setInterval(() => stepReplay(1), 850);
+      render();
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    if (replay.active) {
+      if (e.key === "ArrowLeft") stepReplay(-1);
+      if (e.key === "ArrowRight") stepReplay(1);
+      if (e.key === "Escape") exitReplay(true);
+      return;
+    }
+    if (e.code === "Space" && g && g.handOver) { e.preventDefault(); startHand(); }
+    else if (e.key.toLowerCase() === "f" && !el.btnFold.disabled) el.btnFold.click();
+    else if (e.key.toLowerCase() === "c" && !el.btnCheckCall.disabled) el.btnCheckCall.click();
+    else if (e.key.toLowerCase() === "r" && !el.btnRaise.disabled) el.btnRaise.click();
+  });
+
+  startHand();
+});
+</script>
+</body>
+</html>
