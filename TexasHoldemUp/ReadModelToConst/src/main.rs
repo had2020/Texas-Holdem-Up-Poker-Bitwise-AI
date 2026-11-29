@@ -40,6 +40,34 @@ impl<const IN_CHUNKS: usize, const OUT_NEURONS: usize, const OUT_CHUNKS: usize>
         writeln!(out, "\n            ],")?;
         write!(out, "        }}")
     }
+
+    fn write_js_literal<W: Write>(&self, out: &mut W) -> Result<()> {
+        writeln!(out, "{{")?;
+        writeln!(out, "        inChunks: {IN_CHUNKS},")?;
+        writeln!(out, "        outNeurons: {OUT_NEURONS},")?;
+        writeln!(out, "        outChunks: {OUT_CHUNKS},")?;
+        writeln!(out, "        weights: new BigUint64Array([")?;
+        for row in &self.weights {
+            write!(out, "            ")?;
+            for (i, &w) in row.iter().enumerate() {
+                if i > 0 {
+                    write!(out, ", ")?;
+                }
+                write!(out, "0x{:016X}n", w)?;
+            }
+            writeln!(out, ",")?;
+        }
+        writeln!(out, "        ]),")?;
+        write!(out, "        thresholds: new Uint32Array([")?;
+        for (i, &t) in self.thresholds.iter().enumerate() {
+            if i % 16 == 0 {
+                write!(out, "\n            ")?;
+            }
+            write!(out, "{}, ", t)?;
+        }
+        writeln!(out, "\n        ]),")?;
+        write!(out, "    }}")
+    }
 }
 
 #[derive(Copy, Clone)]
@@ -58,6 +86,10 @@ impl<const IN_CHUNKS: usize, const OUT_NEURONS: usize, const OUT_CHUNKS: usize>
         self.fwd.write_rust_literal(out)?;
         writeln!(out, ",")?;
         write!(out, "    }}")
+    }
+
+    fn write_js_literal<W: Write>(&self, out: &mut W) -> Result<()> {
+        self.fwd.write_js_literal(out)
     }
 }
 
@@ -92,7 +124,11 @@ impl NueralNet {
         load_from_file(path)
     }
 
-    pub fn export_as_const<P: AsRef<Path>>(&self, out_path: P, const_name: &str) -> Result<()> {
+    pub fn export_as_rust_const<P: AsRef<Path>>(
+        &self,
+        out_path: P,
+        const_name: &str,
+    ) -> Result<()> {
         let file = File::create(out_path)?;
         let mut out = BufWriter::with_capacity(256 * 1024, file);
 
@@ -122,6 +158,37 @@ impl NueralNet {
         writeln!(out, "}};")?;
         out.flush()
     }
+
+    pub fn export_as_js_const<P: AsRef<Path>>(&self, out_path: P, const_name: &str) -> Result<()> {
+        let file = File::create(out_path)?;
+        let mut out = BufWriter::with_capacity(256 * 1024, file);
+
+        writeln!(
+            out,
+            "// Auto-generated model weights ({} bytes)",
+            size_of::<Self>()
+        )?;
+        writeln!(out, "const {const_name} = Object.freeze({{")?;
+
+        write!(out, "    l0: ")?;
+        self.l0.write_js_literal(&mut out)?;
+        writeln!(out, ",")?;
+
+        write!(out, "    l1: ")?;
+        self.l1.write_js_literal(&mut out)?;
+        writeln!(out, ",")?;
+
+        write!(out, "    l2: ")?;
+        self.l2.write_js_literal(&mut out)?;
+        writeln!(out, ",")?;
+
+        write!(out, "    l3: ")?;
+        self.l3.write_js_literal(&mut out)?;
+        writeln!(out, ",")?;
+
+        writeln!(out, "}});")?;
+        out.flush()
+    }
 }
 
 fn main() {
@@ -129,11 +196,23 @@ fn main() {
     let in_path: String = input();
     let nnet: Box<NueralNet> = NueralNet::load(in_path.trim()).expect("Failed to load file!");
 
-    println!("Output .rs file path (ex: model_weights.rs):");
-    let out_path: String = input();
+    println!("Output format ([1] Rust .rs, [2] JavaScript .js):");
+    let choice: String = input();
 
-    nnet.export_as_const(out_path.trim(), "MODEL")
-        .expect("Failed to write const file!");
-
-    println!("Wrote MODEL const to {}", out_path.trim());
+    match choice.trim() {
+        "2" | "js" | "JS" => {
+            println!("Output .js file path (ex: model_weights.js):");
+            let out_path: String = input();
+            nnet.export_as_js_const(out_path.trim(), "MODEL")
+                .expect("Failed to write JS const file!");
+            println!("Wrote JS MODEL const to {}", out_path.trim());
+        }
+        _ => {
+            println!("Output .rs file path (ex: model_weights.rs):");
+            let out_path: String = input();
+            nnet.export_as_rust_const(out_path.trim(), "MODEL")
+                .expect("Failed to write Rust const file!");
+            println!("Wrote Rust MODEL const to {}", out_path.trim());
+        }
+    }
 }
