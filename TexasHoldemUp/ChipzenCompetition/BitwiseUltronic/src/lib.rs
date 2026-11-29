@@ -1523,6 +1523,52 @@ pub const MODEL: NueralNet = NueralNet {
     },
 };
 
+#[repr(u16)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CardNum {
+    Hidden = 0b0_0000_0000_0000,
+    Two = 0b1_0000_0000_0000,
+    Three = 0b1_1000_0000_0000,
+    Four = 0b1_1100_0000_0000,
+    Five = 0b1_1110_0000_0000,
+    Six = 0b1_1111_0000_0000,
+    Seven = 0b1_1111_1000_0000,
+    Eight = 0b1_1111_1100_0000,
+    Nine = 0b1_1111_1110_0000,
+    Ten = 0b1_1111_1111_0000,
+    Jack = 0b1_1111_1111_1000,
+    Queen = 0b1_1111_1111_1100,
+    King = 0b1_1111_1111_1110,
+    Ace = 0b1_1111_1111_1111,
+}
+
+#[repr(u8)]
+pub enum CardSymbol {
+    Clubs = 0b00,
+    Diamonds = 0b01,
+    Hearts = 0b10,
+    Spades = 0b11,
+}
+
+#[repr(u8)]
+enum Action {
+    Fold = 0b000,
+    Check = 0b100,
+    Call = 0b110,
+    Bet = 0b111,
+}
+
+#[repr(u8)]
+enum RoundStage {
+    // Shuffle
+    Blinds = 0b0000,
+    Deal = 0b0001,
+    Flop = 0b0011,
+    Turn = 0b0111,
+    River = 0b1111,
+    //Showdown/Winner selected
+}
+
 #[inline(always)]
 fn hand_rank_eval(flop0: u16, flop1: u16, flop2: u16, hole0: u16, hole1: u16) -> u16 {
     const NUM_MASK: u16 = 0b1_1111_1111_1111;
@@ -1670,62 +1716,17 @@ fn hand_rank_eval(flop0: u16, flop1: u16, flop2: u16, hole0: u16, hole1: u16) ->
     }
 }
 
-#[repr(u16)]
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum CardNum {
-    Hidden = 0b0_0000_0000_0000,
-    Two = 0b1_0000_0000_0000,
-    Three = 0b1_1000_0000_0000,
-    Four = 0b1_1100_0000_0000,
-    Five = 0b1_1110_0000_0000,
-    Six = 0b1_1111_0000_0000,
-    Seven = 0b1_1111_1000_0000,
-    Eight = 0b1_1111_1100_0000,
-    Nine = 0b1_1111_1110_0000,
-    Ten = 0b1_1111_1111_0000,
-    Jack = 0b1_1111_1111_1000,
-    Queen = 0b1_1111_1111_1100,
-    King = 0b1_1111_1111_1110,
-    Ace = 0b1_1111_1111_1111,
-}
-
-#[repr(u8)]
-#[derive(Copy, Clone)]
-pub enum CardSymbol {
-    Clubs = 0b00,
-    Diamonds = 0b01,
-    Hearts = 0b10,
-    Spades = 0b11,
-}
-
-#[repr(u8)]
-#[derive(Copy, Clone)]
-enum Action {
-    Fold = 0b000,
-    Check = 0b100,
-    Call = 0b110,
-    Bet = 0b111,
-}
-
-#[repr(u8)]
-#[derive(Copy, Clone)]
-enum RoundStage {
-    // Shuffle
-    Blinds = 0b0000,
-    Deal = 0b0001,
-    Flop = 0b0011,
-    Turn = 0b0111,
-    River = 0b1111,
-    //Showdown/Winner selected
-}
-
 pub const fn card_to_magnitude(card_num: CardNum, card_symbol: CardSymbol) -> u16 {
     let rank_bits = card_num as u16;
     rank_bits | ((card_symbol as u16).reverse_bits())
 }
 
-pub fn fullforward(attention_mask: u32, player_pot:u8, player_chips: u8, enemy_pot:u8, enemy_chips: u8, hole0: u16, hole1: u16, turn: u16, river: u16, flop0: u16, flop1: u16, flop2: u16) -> (u64,u64,u64) {
+pub fn fullforward(round_stage: RoundStage, attention_mask: u32, player_pot:u8, player_chips: u8, enemy_pot:u8, enemy_chips: u8, hole0: u16, hole1: u16, turn: u16, river: u16, flop0: u16, flop1: u16, flop2: u16) -> (u64,u64,u64) {
     let player_net: NueralNet = MODEL;
+    let mut h0 = [0u64; 8];
+    let mut h1 = [0u64; 8];
+    let mut h2 = [0u64; 4];
+    let mut out = [0u64; 1];
     let player_rank: u16 = hand_rank_eval(flop0, flop1, flop2, hole0, hole1);
     let inputs: [u64; 5] = [
         player_pot as u64 | ((player_chips as u64) << 16),
@@ -1733,7 +1734,7 @@ pub fn fullforward(attention_mask: u32, player_pot:u8, player_chips: u8, enemy_p
         flop0 as u64
             | ((flop1 as u64) << 16)
             | ((flop2 as u64) << 32)
-            | ((RoundStage::Deal as u64) << 48),
+            | ((round_stage as u64) << 48),
         hole0 as u64 | ((hole1 as u64) << 16) | ((player_rank as u64) << 32),
         turn as u64 | ((river as u64) << 16) | ((attention_mask as u64) << 32),
     ];
@@ -1749,7 +1750,12 @@ pub fn fullforward(attention_mask: u32, player_pot:u8, player_chips: u8, enemy_p
 
     let output: u64 = out[0];
     let action = output & 0b111;
-    let bet_bits = (output >> 3) & 0x1FF;
+    let mut bet_bits = (output >> 3) & 0x1FF;
+
+    if action != 0b111 {
+        bet_bits=0;
+    }
+
     return (output, action, bet_bits);
 }
 
@@ -1764,75 +1770,187 @@ pub fn fullforward(attention_mask: u32, player_pot:u8, player_chips: u8, enemy_p
 //! library via the package's `[[bin]]` entry pulling it in.
 */
 
-use chipzen_bot::{Action, Bot, GameState};
+use chipzen_bot::{Action as ChipzenAction, Bot, Card, GameState};
 
-/// The seats still in the match, in seat order.
-///
-/// A busted seat stays in `opponent_stacks` with a stack of 0, so the list's
-/// length counts chairs, not players. A seat all-in this hand also shows 0, but
-/// has an entry in `action_history`. A busted seat has neither.
-pub fn live_seats(state: &GameState) -> Vec<i64> {
-    let others = (0..=state.opponent_stacks.len() as i64).filter(|seat| *seat != state.your_seat);
-    let mut live: Vec<i64> = others
-        .zip(state.opponent_stacks.iter())
-        .filter(|(seat, stack)| {
-            **stack > 0 || state.action_history.iter().any(|entry| entry.seat == *seat)
-        })
-        .map(|(seat, _)| seat)
-        .collect();
-    live.push(state.your_seat);
-    live.push(state.dealer_seat);
-    live.sort_unstable();
-    live.dedup();
-    live
+// Legal-action bitmask flags
+const VALID_FOLD: u8   = 0b0000_0001;
+const VALID_CHECK: u8  = 0b0000_0010;
+const VALID_CALL: u8   = 0b0000_0100;
+const VALID_RAISE: u8  = 0b0000_1000;
+const VALID_ALLIN: u8  = 0b0001_0000;
+
+#[inline(always)]
+fn parse_valid_actions(valid: &[String]) -> u8 {
+    let mut mask = 0b0000_0000u8;
+    for a in valid {
+        match a.as_str() {
+            "fold"   => mask |= VALID_FOLD,
+            "check"  => mask |= VALID_CHECK,
+            "call"   => mask |= VALID_CALL,
+            "raise"  => mask |= VALID_RAISE,
+            "all_in" => mask |= VALID_ALLIN,
+            _ => {}
+        }
+    }
+    mask
 }
 
-/// Derive your seat's table position from the button, among the seats still in.
-///
-/// Heads-up is the special case the scaffold default below was written for: with
-/// two players left, at a table of any size, the button posts the small blind and
-/// acts first preflop. See docs/protocol/POKER-GAME-STATE-PROTOCOL.md section 5.9.
-pub fn table_position(state: &GameState) -> &'static str {
-    let live = live_seats(state);
-    let num_players = live.len() as i64;
-    if num_players <= 1 {
-        return "button";
+#[inline(always)]
+fn card_to_encoded(card: Option<&Card>) -> u16 {
+    let Some(c) = card else {
+        return CardNum::Hidden as u16;
+    };
+
+    let num = match c.rank {
+        '2' => CardNum::Two,
+        '3' => CardNum::Three,
+        '4' => CardNum::Four,
+        '5' => CardNum::Five,
+        '6' => CardNum::Six,
+        '7' => CardNum::Seven,
+        '8' => CardNum::Eight,
+        '9' => CardNum::Nine,
+        'T' => CardNum::Ten,
+        'J' => CardNum::Jack,
+        'Q' => CardNum::Queen,
+        'K' => CardNum::King,
+        'A' => CardNum::Ace,
+        _   => CardNum::Hidden,
+    };
+
+    let sym = match c.suit {
+        'c' => CardSymbol::Clubs,
+        'd' => CardSymbol::Diamonds,
+        'h' => CardSymbol::Hearts,
+        's' => CardSymbol::Spades,
+        _   => CardSymbol::Clubs,
+    };
+
+    card_to_magnitude(num, sym)
+}
+
+#[inline(always)]
+fn phase_to_stage(phase: &str) -> RoundStage {
+    match phase {
+        "preflop" => RoundStage::Deal,
+        "flop"    => RoundStage::Flop,
+        "turn"    => RoundStage::Turn,
+        "river"   => RoundStage::River,
+        _         => RoundStage::Blinds,
     }
-    let index_of = |seat: i64| live.iter().position(|s| *s == seat).unwrap_or(0) as i64;
-    let sab = (index_of(state.your_seat) - index_of(state.dealer_seat)).rem_euclid(num_players);
-    if num_players == 2 {
-        return if sab == 0 { "button_sb" } else { "big_blind" };
+}
+
+/// scaled Chipzen's i64 chip counts into my engine's u8 range
+/// relative to total chips in play.
+#[inline(always)]
+fn scale_to_u8(val: i64, total_chips: i64) -> u8 {
+    if total_chips <= 0 || val <= 0 {
+        return 0;
     }
-    match sab {
-        0 => "button",
-        1 => "small_blind",
-        2 => "big_blind",
-        _ if sab == num_players - 1 => "cutoff",
-        3 => "early",
-        _ => "middle",
-    }
+    ((val.saturating_mul(255)) / total_chips).clamp(0, 255) as u8
 }
 
 pub struct MyBot;
 
 impl Bot for MyBot {
-    fn decide(&mut self, state: &GameState) -> Action {
-        // Return one of: Action::Fold, Action::Check, Action::Call,
-        // Action::Raise(amount), Action::AllIn. The chosen action's
-        // wire-form must be in state.valid_actions; raises must satisfy
-        // state.min_raise <= amount <= state.max_raise.
-        //
-        // Seat-count-aware: opponent_stacks is a LIST of every other seat
-        // (length N-1), so this bot keeps running unchanged at a 3-6 player
-        // table. table_position counts the seats still in. When you add real
-        // strategy, iterate / aggregate opponent_stacks instead of assuming a
-        // single opponent (reading opponent_stacks[0] sees only one neighbor).
-        let _position = table_position(state);
+    fn decide(&mut self, state: &GameState) -> ChipzenAction {
+        let valid = parse_valid_actions(&state.valid_actions);
+        let round_stage = phase_to_stage(&state.phase);
 
-        if state.valid_actions.iter().any(|a| a == "check") {
-            Action::Check
-        } else {
-            Action::Fold
+        let hole0 = card_to_encoded(state.hole_cards.get(0));
+        let hole1 = card_to_encoded(state.hole_cards.get(1));
+        let flop0 = card_to_encoded(state.board.get(0));
+        let flop1 = card_to_encoded(state.board.get(1));
+        let flop2 = card_to_encoded(state.board.get(2));
+        let turn  = card_to_encoded(state.board.get(3));
+        let river = card_to_encoded(state.board.get(4));
+
+        let enemy_stack_raw = state.opponent_stacks.iter().copied().max().unwrap_or(0);
+        let total_chips = (state.your_stack + enemy_stack_raw + state.pot).max(1);
+
+        let enemy_pot_raw = ((state.pot + state.to_call) / 2).max(0);
+        let player_pot_raw = (state.pot - enemy_pot_raw).max(0);
+
+        let player_chips = scale_to_u8(state.your_stack, total_chips);
+        let enemy_chips  = scale_to_u8(enemy_stack_raw, total_chips);
+        let player_pot   = scale_to_u8(player_pot_raw, total_chips);
+        let enemy_pot    = scale_to_u8(enemy_pot_raw, total_chips);
+
+        let attention_mask: u32 = 0b0000_0000_0000_0000_0000_0000_0000_0000;
+
+        let (_output, action_bits, bet_bits) = fullforward(
+            round_stage,
+            attention_mask,
+            player_pot,
+            player_chips,
+            enemy_pot,
+            enemy_chips,
+            hole0,
+            hole1,
+            turn,
+            river,
+            flop0,
+            flop1,
+            flop2,
+        );
+
+        //    0 ones (0b000) -> Fold
+        //    1 one  (0b100) -> Check
+        //    2 ones (0b110) -> Call
+        //    3 ones (0b111) -> Bet / Raise
+        match action_bits.count_ones() {
+            0 => {
+                if (valid & VALID_CHECK) != 0 {
+                    // never open-fold when a free check is legal
+                    ChipzenAction::Check
+                } else {
+                    ChipzenAction::Fold
+                }
+            }
+            1 => {
+                if (valid & VALID_CHECK) != 0 {
+                    ChipzenAction::Check
+                } else if (valid & VALID_CALL) != 0 {
+                    ChipzenAction::Call
+                } else {
+                    ChipzenAction::Fold
+                }
+            }
+            2 => {
+                if (valid & VALID_CALL) != 0 {
+                    ChipzenAction::Call
+                } else if (valid & VALID_CHECK) != 0 {
+                    ChipzenAction::Check
+                } else if (valid & VALID_ALLIN) != 0 {
+                    ChipzenAction::AllIn
+                } else {
+                    ChipzenAction::Fold
+                }
+            }
+            _ => {
+                // Bet / Raise: map bet_bits popcount (0..=7) across [min_raise, max_raise]
+                let bet_shift = bet_bits.count_ones().min(7) as u64;
+
+                if bet_shift == 7 && (valid & VALID_ALLIN) != 0 {
+                    return ChipzenAction::AllIn;
+                }
+
+                if (valid & VALID_RAISE) != 0 {
+                    let min_r = state.min_raise.max(0) as u64;
+                    let max_r = state.max_raise.max(state.min_raise).max(0) as u64;
+                    let span = max_r.saturating_sub(min_r);
+                    let target = min_r + (span * bet_shift) / 7;
+                    ChipzenAction::Raise(target.clamp(min_r, max_r))
+                } else if (valid & VALID_ALLIN) != 0 {
+                    ChipzenAction::AllIn
+                } else if (valid & VALID_CALL) != 0 {
+                    ChipzenAction::Call
+                } else if (valid & VALID_CHECK) != 0 {
+                    ChipzenAction::Check
+                } else {
+                    ChipzenAction::Fold
+                }
+            }
         }
     }
 }
