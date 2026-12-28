@@ -1,0 +1,36 @@
+[package]
+name = "TernaryUltronic"
+version = "0.3.0"
+edition = "2021"
+# Needs Rust 1.88 or newer. An error about this line, or about `resolver` below,
+# means yours is older: run `rustup update`.
+rust-version = "1.88"
+resolver = "3"
+publish = false
+
+[lib]
+name = "TernaryUltronic"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bot"
+path = "src/main.rs"
+
+[dependencies]
+chipzen-bot = "0.7"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+krak_net_ml = "0.0.7"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
+krak_net_ml = "0.0.7"
+
+
+# Smaller release binary — strips debug symbols, enables LTO, single
+# codegen unit. Combined with the multi-stage Dockerfile, this is what
+# keeps the IP-protected runtime image lean.
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "symbols"
+codegen-units = 1
