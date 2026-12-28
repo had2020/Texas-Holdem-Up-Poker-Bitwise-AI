@@ -1,5 +1,6 @@
 //! Chipzen bitwise neural-network bot.
-//! Maps `GameState` directly into packed `u64` registers for L1-resident inference.
+//! NOTICE DUE TO A ISSUE IN CHIPZEN VAILDATION I JUST HAVE THE FULL CODE IN MAIN.RS
+//! NOTHING HAPPENS HERE!
 
 pub mod eval;
 pub mod helpers;
