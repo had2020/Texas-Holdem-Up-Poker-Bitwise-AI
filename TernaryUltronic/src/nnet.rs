@@ -1,6 +1,9 @@
 use krak_net_ml::cross_talk::{ca_rule110, gated_xor, residua_xor, ring_crosstalk};
 use krak_net_ml::fs_net_helpers::*;
+use krak_net_ml::impl_ternary_net_merge;
+use krak_net_ml::ternary_merging::{MergeHealConfig, MergeStrategy};
 use krak_net_ml::ternary_ml::TrinarizedSpikingLayer;
+use krak_net_ml::ternary_tessellation::SweepSchedule;
 use krak_net_ml::ternary_tessellation::*;
 
 /*
@@ -93,64 +96,13 @@ impl TernaryUltronic {
         out[0]
     }
 
-    /// Runs a single stagnation-aware annealed tessellation pass across all layers.
-    /// Returns the total number of accepted mutations.
-    pub fn tessellate_pass(
-        &mut self,
-        inputs: &[u64; 8],
-        targets: &[u64; 1],
-        sched: SweepSchedule,
-        rng: &mut u64,
-    ) -> usize {
-        let mut h0 = [0_u64; 8];
-        let mut h1 = [0_u64; 8];
-        let mut h2 = [0_u64; 8];
-        let mut h3 = [0_u64; 4];
-        let mut h4 = [0_u64; 2];
-        let mut out = [0_u64; 1];
-
-        self.l0.forward(inputs, &mut h0);
-        self.l1.forward(&h0, &mut h1);
-        ca_rule110(&mut h1, &h0);
-        self.l2.forward(&h1, &mut h2);
-        gated_xor(&mut h2, &h1);
-        self.l3.forward(&h2, &mut h3);
-        residua_xor(&mut h3, &h2);
-        self.l4.forward(&h3, &mut h4);
-        ring_crosstalk(&mut h4, &h3);
-        self.l5.forward(&h4, &mut out);
-
-        let mut acc_512 = [0_i32; 512];
-        let mut acc_256 = [0_i32; 256];
-        let mut acc_128 = [0_i32; 128];
-        let mut acc_64 = [0_i32; 64];
-
-        let t0: [u8; 512] = unpack_bits(&h0);
-        let t1: [u8; 512] = unpack_bits(&h1);
-        let t2: [u8; 512] = unpack_bits(&h2);
-        let t3: [u8; 256] = unpack_bits(&h3);
-        let t4: [u8; 128] = unpack_bits(&h4);
-        let t5: [u8; 64] = unpack_bits(targets);
-
-        let mut accepted = 0;
-        accepted += self
-            .l0
-            .annealed_tessellation_pass(inputs, &t0, &mut acc_512, sched, rng);
-        accepted += self
-            .l1
-            .annealed_tessellation_pass(&h0, &t1, &mut acc_512, sched, rng);
-        accepted += self
-            .l2
-            .annealed_tessellation_pass(&h1, &t2, &mut acc_512, sched, rng);
-        accepted += self
-            .l3
-            .annealed_tessellation_pass(&h2, &t3, &mut acc_256, sched, rng);
-        accepted += self
-            .l4
-            .annealed_tessellation_pass(&h3, &t4, &mut acc_128, sched, rng);
-        accepted += self
-            .l5
-            .annealed_tessellation_pass(&h4, &t5, &mut acc_64, sched, rng);
-        accepted
+    #[inline(always)]
+    pub fn full_mutate(&mut self, prng: u64, mutation_rate: u64) {
+        self.l0.mutate(prng, mutation_rate);
+        self.l1.mutate(prng, mutation_rate);
+        self.l2.mutate(prng, mutation_rate);
+        self.l3.mutate(prng, mutation_rate);
+        self.l4.mutate(prng, mutation_rate);
+        self.l5.mutate(prng, mutation_rate);
     }
 }
