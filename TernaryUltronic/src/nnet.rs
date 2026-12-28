@@ -1,11 +1,6 @@
 use krak_net_ml::cross_talk::{ca_rule110, gated_xor, residua_xor, ring_crosstalk};
 use krak_net_ml::fs_net_helpers::*;
-use krak_net_ml::impl_ternary_net_merge;
-use krak_net_ml::ternary_merging::{MergeHealConfig, MergeStrategy};
 use krak_net_ml::ternary_ml::TrinarizedSpikingLayer;
-use krak_net_ml::ternary_tessellation::SweepSchedule;
-use krak_net_ml::ternary_tessellation::*;
-
 /*
 Inputs thermometericals:
 0: player chip amt (u64 thermometer)
@@ -18,22 +13,9 @@ Inputs thermometericals:
 7: turn & attention_mask (u64)
 */
 
-#[inline(always)]
-fn unpack_bits<const CHUNKS: usize, const NEURONS: usize>(packed: &[u64; CHUNKS]) -> [u8; NEURONS] {
-    let mut out = [0_u8; NEURONS];
-    for c in 0..CHUNKS {
-        let word = packed[c];
-        let base = c * 64;
-        for b in 0..64 {
-            out[base + b] = ((word >> b) & 1) as u8;
-        }
-    }
-    out
-}
-
 #[repr(C, align(64))]
 #[derive(Copy, Clone)]
-pub struct TernaryUltronic {
+pub struct NueralNet {
     pub l0: TrinarizedSpikingLayer<8, 512, 8>,
     pub l1: TrinarizedSpikingLayer<8, 512, 8>,
     pub l2: TrinarizedSpikingLayer<8, 512, 8>,
@@ -42,7 +24,7 @@ pub struct TernaryUltronic {
     pub l5: TrinarizedSpikingLayer<2, 64, 1>,
 }
 
-impl TernaryUltronic {
+impl NueralNet {
     pub fn new(mut seed: u64) -> Self {
         Self {
             l0: TrinarizedSpikingLayer::new(&mut seed),
@@ -86,11 +68,13 @@ impl TernaryUltronic {
         self.l2.forward(&h_buf_512_1, &mut h_buf_512_0);
         gated_xor(&mut h_buf_512_0, &h_buf_512_1);
 
+        residua_xor(&mut h_buf_512_0, &h_buf_512_1);
         self.l3.forward(&h_buf_512_0, &mut h_buf_256_0);
-        residua_xor(&mut h_buf_256_0, &h_buf_512_0);
 
+        let mut h_buf_256_1 = [0_u64; 4];
+        h_buf_256_1.copy_from_slice(&h_buf_256_0);
+        ring_crosstalk(&mut h_buf_256_0, &h_buf_256_1);
         self.l4.forward(&h_buf_256_0, &mut h_buf_128_0);
-        ring_crosstalk(&mut h_buf_128_0, &h_buf_256_0);
 
         self.l5.forward(&h_buf_128_0, &mut out);
         out[0]

@@ -5,3 +5,5 @@ edition = "2024"
 
 [dependencies]
 krak_net_ml = "0.0.7"
+input_method = "0.1.0"
+rand = "0.10.5"
